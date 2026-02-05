@@ -89,10 +89,11 @@ class CompletionListProvider(
     document: LtexTextDocumentItem,
     position: Position,
   ): Pair<CodeFragment, Int>? {
-    val codeFragmentizer: CodeFragmentizer = CodeFragmentizer.create(document.languageId)
+    val settings = this.settingsManager.settings
+    val codeFragmentizer: CodeFragmentizer = CodeFragmentizer.create(document.languageId, settings)
     val code: String = document.text
     val codeFragments: List<CodeFragment> =
-      codeFragmentizer.fragmentize(code, this.settingsManager.settings)
+      codeFragmentizer.fragmentize(code, settings)
     val pos: Int = document.convertPosition(position)
 
     var matchingCodeFragment: CodeFragment? = null

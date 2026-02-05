@@ -12,6 +12,10 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
+import org.bsplines.ltexls.parsing.custom.BlockPattern
+import org.bsplines.ltexls.parsing.custom.CustomLanguageDefinition
+import org.bsplines.ltexls.parsing.custom.IgnorePattern
+import org.bsplines.ltexls.parsing.DummyGenerator
 import org.bsplines.ltexls.tools.FileIo
 import org.eclipse.lsp4j.DiagnosticSeverity
 import java.util.logging.Level
@@ -27,6 +31,7 @@ data class Settings(
   private val _latexCommands: Map<String, String>? = null,
   private val _latexEnvironments: Map<String, String>? = null,
   private val _markdownNodes: Map<String, String>? = null,
+  private val _customLanguages: Map<String, CustomLanguageDefinition>? = null,
   private val _enablePickyRules: Boolean? = null,
   private val _motherTongueShortCode: String? = null,
   private val _languageModelRulesDirectory: String? = null,
@@ -60,6 +65,8 @@ data class Settings(
     get() = (this._latexEnvironments ?: mapOf())
   val markdownNodes: Map<String, String>
     get() = (this._markdownNodes ?: mapOf())
+  val customLanguages: Map<String, CustomLanguageDefinition>
+    get() = (this._customLanguages ?: mapOf())
   val enablePickyRules: Boolean
     get() = (this._enablePickyRules ?: false)
   val motherTongueShortCode: String
@@ -243,6 +250,8 @@ data class Settings(
         convertJsonObjectToMapOfStrings(
           getSettingFromJsonAsJsonObject(jsonSettings, "markdown.nodes"),
         )
+      val customLanguages: Map<String, CustomLanguageDefinition>? =
+        getCustomLanguagesFromJson(jsonSettings)
       val enablePickyRules: Boolean? =
         getSettingFromJsonAsBoolean(jsonSettings, "additionalRules.enablePickyRules")
       val motherTongueShortCode: String? =
@@ -328,6 +337,7 @@ data class Settings(
         latexCommands,
         latexEnvironments,
         markdownNodes,
+        customLanguages,
         enablePickyRules,
         motherTongueShortCode,
         languageModelRulesDirectory,
@@ -404,6 +414,127 @@ data class Settings(
       }
 
       return hiddenFalsePositivesMap
+    }
+
+    @Suppress("NestedBlockDepth", "CyclomaticComplexMethod")
+    private fun getCustomLanguagesFromJson(
+      jsonSettings: JsonElement,
+    ): Map<String, CustomLanguageDefinition>? {
+      val jsonObject: JsonObject? =
+        getSettingFromJsonAsJsonObject(jsonSettings, "customLanguages")
+
+      if (jsonObject == null) return null
+
+      val result = HashMap<String, CustomLanguageDefinition>()
+
+      for ((languageId, languageElement) in jsonObject.entrySet()) {
+        if (!languageElement.isJsonObject) continue
+        val langObj = languageElement.asJsonObject
+
+        val baseLanguage: String? = if (langObj.has("baseLanguage")) {
+          langObj.get("baseLanguage").asString
+        } else {
+          null
+        }
+
+        val fileExtensions: List<String> = if (langObj.has("fileExtensions")) {
+          convertJsonArrayToList(langObj.getAsJsonArray("fileExtensions")) ?: emptyList()
+        } else {
+          emptyList()
+        }
+
+        val ignorePatterns: List<IgnorePattern> = if (langObj.has("ignorePatterns")) {
+          parseIgnorePatterns(langObj.getAsJsonArray("ignorePatterns"))
+        } else {
+          emptyList()
+        }
+
+        val blockPatterns: List<BlockPattern> = if (langObj.has("blockPatterns")) {
+          parseBlockPatterns(langObj.getAsJsonArray("blockPatterns"))
+        } else {
+          emptyList()
+        }
+
+        result[languageId] = CustomLanguageDefinition(
+          baseLanguage = baseLanguage,
+          fileExtensions = fileExtensions,
+          ignorePatterns = ignorePatterns,
+          blockPatterns = blockPatterns,
+        )
+      }
+
+      return if (result.isNotEmpty()) result else null
+    }
+
+    private fun parseIgnorePatterns(jsonArray: JsonArray): List<IgnorePattern> {
+      val patterns = ArrayList<IgnorePattern>()
+
+      for (element in jsonArray) {
+        if (!element.isJsonObject) continue
+        val obj = element.asJsonObject
+
+        val pattern = if (obj.has("pattern")) obj.get("pattern").asString else continue
+        val typeStr = if (obj.has("type")) obj.get("type").asString else "regex"
+        val actionStr = if (obj.has("action")) obj.get("action").asString else "ignore"
+
+        val type = when (typeStr.lowercase()) {
+          "glob" -> IgnorePattern.PatternType.Glob
+          else -> IgnorePattern.PatternType.Regex
+        }
+
+        var dummyGenerator = DummyGenerator.getInstance()
+        val action = when (actionStr.lowercase()) {
+          "dummy" -> {
+            IgnorePattern.Action.Dummy
+          }
+          "pluraldummy" -> {
+            dummyGenerator = DummyGenerator.getInstance(plural = true)
+            IgnorePattern.Action.Dummy
+          }
+          "voweldummy" -> {
+            dummyGenerator = DummyGenerator.getInstance(vowel = true)
+            IgnorePattern.Action.Dummy
+          }
+          else -> IgnorePattern.Action.Ignore
+        }
+
+        patterns.add(IgnorePattern(pattern, type, action, dummyGenerator))
+      }
+
+      return patterns
+    }
+
+    private fun parseBlockPatterns(jsonArray: JsonArray): List<BlockPattern> {
+      val patterns = ArrayList<BlockPattern>()
+
+      for (element in jsonArray) {
+        if (!element.isJsonObject) continue
+        val obj = element.asJsonObject
+
+        val start = if (obj.has("start")) obj.get("start").asString else continue
+        val end = if (obj.has("end")) obj.get("end").asString else continue
+        val actionStr = if (obj.has("action")) obj.get("action").asString else "ignore"
+
+        var dummyGenerator = DummyGenerator.getInstance()
+        val action = when (actionStr.lowercase()) {
+          "dummy" -> {
+            IgnorePattern.Action.Dummy
+          }
+          "pluraldummy" -> {
+            dummyGenerator = DummyGenerator.getInstance(plural = true)
+            IgnorePattern.Action.Dummy
+          }
+          "voweldummy" -> {
+            dummyGenerator = DummyGenerator.getInstance(vowel = true)
+            IgnorePattern.Action.Dummy
+          }
+          else -> IgnorePattern.Action.Ignore
+        }
+
+        patterns.add(BlockPattern(start, end, action, dummyGenerator))
+      }
+
+      return patterns
     }
 
     private fun getDiagnosticSeverityFromJson(

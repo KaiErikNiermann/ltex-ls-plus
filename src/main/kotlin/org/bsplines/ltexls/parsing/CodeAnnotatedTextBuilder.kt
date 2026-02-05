@@ -9,6 +9,7 @@
 package org.bsplines.ltexls.parsing
 
 import org.bsplines.ltexls.parsing.asciidoc.AsciiDocAnnotatedTextBuilder
+import org.bsplines.ltexls.parsing.custom.CustomAnnotatedTextBuilder
 import org.bsplines.ltexls.parsing.gitcommit.GitCommitAnnotatedTextBuilder
 import org.bsplines.ltexls.parsing.html.HtmlAnnotatedTextBuilder
 import org.bsplines.ltexls.parsing.latex.LatexAnnotatedTextBuilder
@@ -113,8 +114,38 @@ abstract class CodeAnnotatedTextBuilder(
   }
 
   companion object {
+    /**
+     * Creates an annotated text builder for the given language ID.
+     *
+     * @param codeLanguageId The language ID to create a builder for
+     * @param settings Optional settings to check for custom language definitions
+     * @return An annotated text builder for the language
+     */
     @Suppress("ComplexMethod")
-    fun create(codeLanguageId: String): CodeAnnotatedTextBuilder =
+    fun create(
+      codeLanguageId: String,
+      settings: Settings? = null,
+    ): CodeAnnotatedTextBuilder {
+      // Check for custom language definition first
+      val customDefinition = settings?.customLanguages?.get(codeLanguageId)
+      if (customDefinition != null) {
+        val baseBuilder = if (customDefinition.baseLanguage != null) {
+          createBuiltIn(customDefinition.baseLanguage)
+        } else {
+          null
+        }
+        return CustomAnnotatedTextBuilder(codeLanguageId, baseBuilder, customDefinition)
+      }
+
+      return createBuiltIn(codeLanguageId)
+    }
+
+    /**
+     * Creates a built-in annotated text builder for the given language ID.
+     * This method handles only the hardcoded language mappings.
+     */
+    @Suppress("ComplexMethod")
+    private fun createBuiltIn(codeLanguageId: String): CodeAnnotatedTextBuilder =
       when (codeLanguageId) {
         "bib",
         "bibtex",

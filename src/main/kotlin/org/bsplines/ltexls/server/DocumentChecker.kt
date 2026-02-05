@@ -65,7 +65,8 @@ class DocumentChecker(
     document: LtexTextDocumentItem,
     range: Range? = null,
   ): List<CodeFragment> {
-    val codeFragmentizer: CodeFragmentizer = CodeFragmentizer.create(document.languageId)
+    val settings = this.settingsManager.settings
+    val codeFragmentizer: CodeFragmentizer = CodeFragmentizer.create(document.languageId, settings)
     var code: String = document.text
 
     if (range != null) {
@@ -93,7 +94,7 @@ class DocumentChecker(
         ) {
           PlaintextAnnotatedTextBuilder(codeFragment.codeLanguageId)
         } else {
-          CodeAnnotatedTextBuilder.create(codeFragment.codeLanguageId)
+          CodeAnnotatedTextBuilder.create(codeFragment.codeLanguageId, codeFragment.settings)
         }
 
       builder.setSettings(codeFragment.settings)

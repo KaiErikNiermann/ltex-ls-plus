@@ -10,6 +10,7 @@ package org.bsplines.ltexls.parsing
 
 import org.bsplines.ltexls.parsing.asciidoc.AsciiDocFragmentizer
 import org.bsplines.ltexls.parsing.bibtex.BibtexFragmentizer
+import org.bsplines.ltexls.parsing.custom.CustomFragmentizer
 import org.bsplines.ltexls.parsing.gitcommit.GitCommitFragmentizer
 import org.bsplines.ltexls.parsing.html.HtmlFragmentizer
 import org.bsplines.ltexls.parsing.latex.LatexFragmentizer
@@ -48,8 +49,38 @@ abstract class CodeFragmentizer(
   }
 
   companion object {
+    /**
+     * Creates a fragmentizer for the given language ID.
+     *
+     * @param codeLanguageId The language ID to create a fragmentizer for
+     * @param settings Optional settings to check for custom language definitions
+     * @return A fragmentizer for the language
+     */
     @Suppress("ComplexMethod")
-    fun create(codeLanguageId: String): CodeFragmentizer =
+    fun create(
+      codeLanguageId: String,
+      settings: Settings? = null,
+    ): CodeFragmentizer {
+      // Check for custom language definition first
+      val customDefinition = settings?.customLanguages?.get(codeLanguageId)
+      if (customDefinition != null) {
+        val baseFragmentizer = if (customDefinition.baseLanguage != null) {
+          createBuiltIn(customDefinition.baseLanguage)
+        } else {
+          null
+        }
+        return CustomFragmentizer(codeLanguageId, baseFragmentizer, customDefinition)
+      }
+
+      return createBuiltIn(codeLanguageId)
+    }
+
+    /**
+     * Creates a built-in fragmentizer for the given language ID.
+     * This method handles only the hardcoded language mappings.
+     */
+    @Suppress("ComplexMethod")
+    private fun createBuiltIn(codeLanguageId: String): CodeFragmentizer =
       when (codeLanguageId) {
         "asciidoc" -> {
           AsciiDocFragmentizer(codeLanguageId)
